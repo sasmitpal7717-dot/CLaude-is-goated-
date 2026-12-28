@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Emberfall</title>
+<meta name="claude:search" content="Emberfall is a small top-down fantasy open-world RPG. Explore a village, forest, lake and ruins, fight slimes, level up and finish the elder's quest. Tile-based pixel style, keyboard and touch controls.">
+<link href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;color-scheme:light;--bg:#dfe6d8;--ink:#1d2a22;--panel:#f4f6ee;--line:#5c7260;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#121a17;--ink:#e3ecdf;--panel:#1c2823;--line:#6d8773}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#121a17;--ink:#e3ecdf;--panel:#1c2823;--line:#6d8773}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Alegreya,Georgia,serif;font-size:17px}
+main{max-width:640px;margin:auto;padding:12px}
+h1{margin:0 0 6px;font-size:30px;font-weight:800}
+canvas{width:100%;display:block;border:3px solid var(--line);image-rendering:pixelated}
+.box{background:var(--panel);border:1px solid var(--line);padding:8px 10px;margin:8px 0}
+#msg{min-height:3.2em}
+.pad{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+button{font:inherit;padding:12px 0;background:var(--panel);color:var(--ink);border:2px solid var(--line);touch-action:none;user-select:none}
+</style></head><body><main>
+<h1>Emberfall</h1>
+<canvas id="c" width="480" height="352" aria-label="Game map"></canvas>
+<div class="box" id="hud"></div>
+<div class="box" id="msg" aria-live="polite"></div>
+<div class="pad">
+<button data-k="arrowleft">◀</button><button data-k="arrowup">▲</button><button data-k="arrowdown">▼</button><button data-k="arrowright">▶</button><button data-k=" ">Act</button>
+</div>
+<p>Move with arrows or WASD. Space talks and attacks. H drinks a potion. <button data-k="h" style="padding:4px 12px">Drink potion</button></p>
+</main>
+<script>
+const W=60,H=45,T=32,cv=document.getElementById('c'),g=cv.getContext('2d');
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const map=[...Array(H)].map((_,y)=>[...Array(W)].map((_,x)=>{
+ if(!x||!y||x==W-1||y==H-1)return 'w';
+ if(((x-45)/8)**2+((y-11)/6)**2<1)return 'w';
+ if((y==22&&x>5&&x<52)||(x==30&&y>6&&y<39))return 'p';
+ if(x<20&&y<20&&rnd()<.24)return 't';
+ return rnd()<.04?'t':'g'}));
+[[25,18],[33,18],[25,25],[34,25]].forEach(([x,y])=>{for(let i=0;i<3;i++)for(let j=0;j<2;j++)map[y+j][x+i]='h'});
+for(let x=44;x<54;x++)for(let y=32;y<40;y++)map[y][x]=(y==32||y==39||x==53||(x==44&&y!=36))?'r':'p';
+let p,foes,quest,over;
+const elder={x:29,y:21},chests=[{x:4,y:4},{x:49,y:35},{x:55,y:4},{x:8,y:39}];
+function reset(){p={x:30,y:23,dx:0,dy:-1,hp:20,max:20,lv:1,xp:0,gold:0,pot:2,kills:0};quest=0;over=false;chests.forEach(c=>c.open=false);
+ foes=[];while(foes.length<22){const x=1+rnd()*(W-2)|0,y=1+rnd()*(H-2)|0;if(free(x,y)&&Math.hypot(x-30,y-22)>10)foes.push({x,y,hp:8})}
+ say('Welcome to Emberfall. Find Elder Rowan in the village (purple robe) and press Act beside him.');draw()}
+const free=(x,y)=>'gp'.includes(map[y][x])&&!(x==elder.x&&y==elder.y)&&!chests.some(c=>c.x==x&&c.y==y);
+const foeAt=(x,y)=>foes.find(f=>f.x==x&&f.y==y);
+function say(t){document.getElementById('msg').textContent=t}
+function move(dx,dy){p.dx=dx;p.dy=dy;const x=p.x+dx,y=p.y+dy;if(free(x,y)&&!foeAt(x,y)){p.x=x;p.y=y}}
+function act(){const x=p.x+p.dx,y=p.y+p.dy,near=o=>Math.abs(o.x-p.x)+Math.abs(o.y-p.y)==1;
+ if(near(elder)){
+  if(quest==0){quest=1;say('Rowan: “Slimes overrun our land. Defeat 6, then recover the Ember from the eastern ruins to the south.”')}
+  else if(quest==2){quest=3;p.gold+=100;say('Rowan: “The Ember burns again. You saved Emberfall!” You win. Keep exploring if you like.')}
+  else say(quest==1?`Rowan: “Slimes: ${Math.min(p.kills,6)}/6. Then search the ruins, south-east.”`:'Rowan: “Our hero!”');return}
+ const c=chests.find(c=>!c.open&&near(c));
+ if(c){if(c.x==49){if(quest!=1||p.kills<6){say('The chest is sealed. Take Rowan’s quest and defeat 6 slimes.');return}quest=2;say('You found the Ember! Take it back to Rowan.')}
+  else{p.pot++;p.gold+=25;say('Chest opened: 25 gold and a potion.')}c.open=true;return}
+ const f=foeAt(x,y)||foes.find(near);
+ if(!f){say('Nothing there.');return}
+ const d=3+p.lv+(rnd()*3|0);f.hp-=d;
+ if(f.hp>0){say(`You hit the slime for ${d}.`);return}
+ foes.splice(foes.indexOf(f),1);p.kills++;p.xp+=5;p.gold+=4;say('Slime defeated. +5 XP, +4 gold.');
+ if(p.xp>=p.lv*15){p.xp=0;p.lv++;p.max+=6;p.hp=p.max;say(`Level ${p.lv}! Your health is restored.`)}}
+function key(k){if(over){reset();return}
+ const m={arrowup:[0,-1],w:[0,-1],arrowdown:[0,1],s:[0,1],arrowleft:[-1,0],a:[-1,0],arrowright:[1,0],d:[1,0]}[k];
+ if(m)move(...m);else if(k==' ')act();else if(k=='h'){if(p.pot&&p.hp<p.max){p.pot--;p.hp=Math.min(p.max,p.hp+12);say('You drink a potion.')}else say(p.pot?'Health is full.':'No potions left.')}else return false;
+ draw();return true}
+function tick(){if(over)return;
+ for(const f of foes){const dx=p.x-f.x,dy=p.y-f.y,d=Math.abs(dx)+Math.abs(dy);
+  if(d==1){p.hp-=2;say('A slime bites you! −2 health.')}
+  else if(d<7){const x=f.x+(Math.abs(dx)>Math.abs(dy)?Math.sign(dx):0),y=f.y+(Math.abs(dx)>Math.abs(dy)?0:Math.sign(dy));if(free(x,y)&&!foeAt(x,y)){f.x=x;f.y=y}}}
+ if(p.hp<=0){p.hp=0;over=true;say('You fell. Press any button to start again.')}draw()}
+const col={g:'#6a9a52',p:'#c2a875',w:'#3d7ea6',t:'#6a9a52',h:'#a5503f',r:'#777c80'};
+function draw(){const cx=Math.max(0,Math.min(W-15,p.x-7)),cy=Math.max(0,Math.min(H-11,p.y-5));
+ const R=(x,y,a,b,w,h,c)=>{g.fillStyle=c;g.fillRect((x-cx)*T+a,(y-cy)*T+b,w,h)};
+ for(let y=cy;y<cy+11;y++)for(let x=cx;x<cx+15;x++){const m=map[y][x];R(x,y,0,0,T,T,col[m]);
+  if(m=='t'){R(x,y,13,18,6,12,'#5b4030');R(x,y,4,3,24,18,'#2f5d3a')}
+  if(m=='h'){R(x,y,0,0,T,7,'#7d372c');R(x,y,11,16,10,16,'#3b2a20')}}
+ for(const c of chests){R(c.x,c.y,6,10,20,16,c.open?'#5b4030':'#d9a62e');R(c.x,c.y,14,14,4,6,'#3b2a20')}
+ R(elder.x,elder.y,8,10,16,20,'#6b4a9c');R(elder.x,elder.y,10,3,12,10,'#eec9a0');R(elder.x,elder.y,11,11,10,8,'#eee');
+ for(const f of foes){R(f.x,f.y,5,13,22,16,'#8fe05a');R(f.x,f.y,9,8,14,6,'#8fe05a');R(f.x,f.y,10,16,4,4,'#122');R(f.x,f.y,19,16,4,4,'#122')}
+ R(p.x,p.y,8,12,16,18,'#c8452f');R(p.x,p.y,10,3,12,11,'#eec9a0');R(p.x,p.y,13+p.dx*13,14+p.dy*13,6,6,'#fff');
+ document.getElementById('hud').textContent=`Health ${p.hp}/${p.max}, level ${p.lv}, XP ${p.xp}/${p.lv*15}, gold ${p.gold}, potions ${p.pot}. Quest: ${['meet Elder Rowan',`slimes ${Math.min(p.kills,6)}/6, then the ruins`,'return the Ember','complete'][quest]}`}
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(k==' '&&e.target.tagName=='BUTTON')return;if(key(k))e.preventDefault()});
+document.querySelectorAll('button').forEach(b=>b.onclick=()=>key(b.dataset.k));
+reset();setInterval(tick,900);
+</script></body></html>
